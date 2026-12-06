@@ -2660,11 +2660,14 @@ def test_long_contig_mode_rejects_unsupported_callers(request, tool):
         output = result.stdout + result.stderr
         assert f"long_contig_mode is not implemented for the {tool}" in output
 
+
 @pytest.mark.dry_run
 @pytest.mark.parametrize("length, suffix", [(100001, ".tbi"), (2**29, ".csi")])
-def test_long_contig_auto_index_file_names(request, length, suffix):
+def test_long_contig_auto_picks_tbi_or_csi_index_names(request, length, suffix):
     no_conda = request.config.getoption("--no-conda")
-    other = ".csi" if suffix == ".tbi" else ".tbi"
+    other = (
+        ".csi" if suffix == ".tbi" else ".tbi"
+    )  # swaps between tbi and csi depending on what we excpect
     with tempfile.TemporaryDirectory() as tmpdir:
         smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
 
@@ -2672,7 +2675,7 @@ def test_long_contig_auto_index_file_names(request, length, suffix):
         smk.copy_fixtures("results/reference")
 
         fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
-        fai.write_text(f"chr2l\t{length}\t7\t60\t61\n")
+        fai.write_text(f"chr2l\t{length}\t7\t60\t61\n")  # creates the fake .fai file with length.
 
         cfg = write_long_contig_config(
             FIXTURES_DIR / "config" / "config.yaml",
@@ -2694,14 +2697,14 @@ def test_long_contig_auto_index_file_names(request, length, suffix):
 
 @pytest.mark.dry_run
 @pytest.mark.parametrize(
-    "link",
+    "link",  # each different type of link, this needs to grow if support for more links is added
     [
         "https://example.org/g.fa.gz",
         "http://example.org/g.fa.gz",
         "ftp://example.org/g.fa.gz",
     ],
 )
-def test_long_contig_auto_find_fai_weblink(request, link):
+def test_long_contig_auto_url_source_checks_only_results_fai(request, link):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
         smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
@@ -2760,8 +2763,9 @@ def test_long_contig_auto_find_fai_weblink(request, link):
         assert "long_contig_mode is not implemented for the parabricks" in output
         assert "no reference .fai was available" not in output
 
+
 @pytest.mark.dry_run
-def test_long_contig_auto_find_existing_fai(request):
+def test_long_contig_auto_reads_results_reference_fai(request):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
         smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
@@ -2796,7 +2800,7 @@ def test_long_contig_auto_find_existing_fai(request):
 
 
 @pytest.mark.dry_run
-def test_long_contig_auto_find_route_one_before_two(request):
+def test_long_contig_auto_prefers_results_fai_over_source_fai(request):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
         smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
@@ -2833,7 +2837,7 @@ def test_long_contig_auto_find_route_one_before_two(request):
 
 
 @pytest.mark.dry_run
-def test_long_contig_auto_find_route_three(request):
+def test_long_contig_auto_reads_fai_without_gz_suffix(request):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
         smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
@@ -2886,6 +2890,7 @@ def test_long_contig_auto_warns_without_fai(request):
         result.assert_success()
         output = result.stdout + result.stderr
         assert "no reference .fai was available" in output
+
 
 @pytest.mark.dry_run
 def test_long_contig_auto_detects_existing_fai(request):
