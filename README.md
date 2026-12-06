@@ -1,6 +1,6 @@
 # snpArcher
 
-<img src="./docs/img/logo.png" alt="snpArcher logo" height="300"/>
+<img src="./website/docs/assets/images/logo.png" alt="snpArcher logo" height="300"/>
 
 > 03/30/2026:
 > We suggest using Snakemake v9.12 due to a regression with resource parsing.
