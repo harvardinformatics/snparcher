@@ -2660,6 +2660,26 @@ def test_long_contig_mode_rejects_unsupported_callers(request, tool):
         output = result.stdout + result.stderr
         assert f"long_contig_mode is not implemented for the {tool}" in output
 
+@pytest.mark.dry_run
+def test_long_contig_auto_warns_without_fai(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+        smk.link_fixtures("data")
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+        result.assert_success()
+        output = result.stdout + result.stderr
+        assert "no reference .fai was available" in output
 
 @pytest.mark.dry_run
 def test_long_contig_auto_detects_existing_fai(request):
