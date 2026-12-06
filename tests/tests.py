@@ -2661,6 +2661,38 @@ def test_long_contig_mode_rejects_unsupported_callers(request, tool):
         assert f"long_contig_mode is not implemented for the {tool}" in output
 
 @pytest.mark.dry_run
+@pytest.mark.parametrize("length, suffix", [(100001, ".tbi"), (2**29, ".csi")])
+def test_long_contig_auto_index_file_names(request, length, suffix):
+    no_conda = request.config.getoption("--no-conda")
+    other = ".csi" if suffix == ".tbi" else ".tbi"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        smk.link_fixtures("data", "results/intervals", "results/bams/markdup")
+        smk.copy_fixtures("results/reference")
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.write_text(f"chr2l\t{length}\t7\t60\t61\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "gatk",
+            mode="auto",
+        )
+        result = smk.dry_run(
+            target=f"results/vcfs/raw.vcf.gz{suffix}",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        result.assert_success()
+        output = result.stdout + result.stderr
+        assert f".g.vcf.gz{suffix}" in output
+        assert f".g.vcf.gz{other}" not in output
+
+
+@pytest.mark.dry_run
 @pytest.mark.parametrize(
     "link",
     [
