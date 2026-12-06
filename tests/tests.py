@@ -2696,7 +2696,7 @@ def test_long_contig_auto_find_route_one(request):
 
 
 @pytest.mark.dry_run
-def test_long_contig_auto_find_route_two(request):
+def test_long_contig_auto_find_route_one_before_two(request):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
         smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
@@ -2707,6 +2707,8 @@ def test_long_contig_auto_find_route_two(request):
         fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
         fai.parent.mkdir(parents=True)
         fai.write_text(f"chr2l\t{2**29}\t7\t60\t61\n")
+
+        Path(tmpdir, "g.fa.gz.fai").write_text("ctg0\t1000\t0\t80\t81\n")
 
         cfg = write_long_contig_config(
             FIXTURES_DIR / "config" / "config.yaml",
