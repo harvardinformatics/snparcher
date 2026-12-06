@@ -2661,6 +2661,76 @@ def test_long_contig_mode_rejects_unsupported_callers(request, tool):
         assert f"long_contig_mode is not implemented for the {tool}" in output
 
 @pytest.mark.dry_run
+def test_long_contig_auto_find_route_one(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        ref = Path(tmpdir) / "g.fa.gz"
+        ref.write_text(">ctg0\nA\n")  # fake data, this file is never opened
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.parent.mkdir(parents=True)
+        fai.write_text(f"chr2l\t{2**29}\t7\t60\t61\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{ref}"', text, count=1)
+        cfg.write_text(text)
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        assert not result.succeeded
+        output = result.stdout + result.stderr
+        assert "long_contig_mode is not implemented for the parabricks" in output
+        assert "no reference .fai was available" not in output
+
+
+@pytest.mark.dry_run
+def test_long_contig_auto_find_route_two(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        ref = Path(tmpdir) / "g.fa.gz"
+        ref.write_text(">ctg0\nA\n")  # fake data, this file is never opened
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.parent.mkdir(parents=True)
+        fai.write_text(f"chr2l\t{2**29}\t7\t60\t61\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{ref}"', text, count=1)
+        cfg.write_text(text)
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        assert not result.succeeded
+        output = result.stdout + result.stderr
+        assert "long_contig_mode is not implemented for the parabricks" in output
+        assert "no reference .fai was available" not in output
+
+
+@pytest.mark.dry_run
 def test_long_contig_auto_find_route_three(request):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
