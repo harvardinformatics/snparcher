@@ -69,7 +69,7 @@ rule download_sra:
         OUT={params.outdir}/{wildcards.accession}_extract
         rm -rf "$OUT"
         mkdir -p "$OUT"
-        trap 'rm -rf "$WORK" "$OUT"' EXIT
+        trap 'rm -rf "$WORK" "$OUT" || true' EXIT
 
         SEQ=0
         ALIGNED=0

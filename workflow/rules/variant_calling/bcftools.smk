@@ -102,7 +102,7 @@ rule bcftools_call:
         # mpileup names samples by the BAMs' read-group SM, and merges BAMs
         # that share one. -G assigns every read in each BAM to its sample_id.
         READ_GROUPS=$(mktemp "{resources.tmpdir}/bcftools_read_groups_XXXXXX")
-        trap 'rm -f "$READ_GROUPS"' EXIT
+        trap 'rm -f "$READ_GROUPS" || true' EXIT
         printf '*\t%s\t%s\n' {params.bam_samples} > "$READ_GROUPS"
         bcftools mpileup \
             -f {input.ref} \
@@ -145,7 +145,7 @@ rule bcftools_concat_regions:
         # read the files one at a time; -a would open them all at once, which
         # exceeds the open-file limit on fragmented assemblies.
         LIST=$(mktemp "{resources.tmpdir}/bcftools_concat_regions_XXXXXX")
-        trap 'rm -f "$LIST"' EXIT
+        trap 'rm -f "$LIST" || true' EXIT
         printf '%s\\n' {input.vcfs} > "$LIST"
         bcftools concat -f "$LIST" -Ou 2> {log} \
             | bcftools sort -T {resources.tmpdir}/ -Oz -o {output.vcf} - 2>> {log}

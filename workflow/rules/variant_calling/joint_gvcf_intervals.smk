@@ -231,7 +231,7 @@ rule gatk_genotype_gvcfs:
     shell:
         """
         EXTRACT_DIR=$(mktemp -d {resources.tmpdir}/gatk_genotype_gvcfs.{wildcards.interval}.XXXXXX)
-        trap 'rm -rf "$EXTRACT_DIR"' EXIT
+        trap 'rm -rf "$EXTRACT_DIR" || true' EXIT
         tar -xf {input.db} -C "$EXTRACT_DIR"
         gatk GenotypeGVCFs \
             --java-options '-Xmx{resources.mem_mb_reduced}m' \

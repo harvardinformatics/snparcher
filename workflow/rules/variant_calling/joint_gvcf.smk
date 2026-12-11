@@ -46,7 +46,7 @@ rule joint_genomics_db_import:
         # containing ':' for chr:start-end. Whole contigs are also what
         # --merge-contigs-into-num-partitions requires.
         WORK=$(mktemp -d "{resources.tmpdir}/joint_genomics_db_import_XXXXXX")
-        trap 'rm -rf "$WORK"' EXIT
+        trap 'rm -rf "$WORK" || true' EXIT
         awk 'BEGIN {{OFS = "\\t"}} {{print $1, 0, $2}}' {input.ref_fai} > "$WORK/whole_genome.bed"
 
         gatk GenomicsDBImport \
@@ -82,7 +82,7 @@ rule joint_genotype_gvcfs:
     shell:
         """
         EXTRACT_DIR=$(mktemp -d {resources.tmpdir}/joint_genotype_gvcfs.XXXXXX)
-        trap 'rm -rf "$EXTRACT_DIR"' EXIT
+        trap 'rm -rf "$EXTRACT_DIR" || true' EXIT
         tar -xf {input.db} -C "$EXTRACT_DIR"
         gatk GenotypeGVCFs \
             --java-options '-Xmx{resources.mem_mb_reduced}m' \

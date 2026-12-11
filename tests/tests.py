@@ -2137,7 +2137,7 @@ def test_deepvariant_removes_intermediate_results(request):
 
         output = result.stdout + result.stderr
         assert 'WORK=$(mktemp -d "results/deepvariant/sample1.XXXXXX")' in output
-        assert "trap 'rm -rf \"$WORK\"' EXIT" in output
+        assert "trap 'rm -rf \"$WORK\" || true' EXIT" in output
         assert '--intermediate_results_dir "$WORK"' in output
 
 
@@ -4337,6 +4337,82 @@ def test_qc_standalone_full_run(request):
         dashboard = Path(tmpdir) / "results" / "qc" / "qc_dashboard.html"
         if dashboard.exists():
             shutil.copy2(dashboard, artifacts_dir / "qc_dashboard.html")
+
+
+def test_cleanup_traps_cannot_fail_a_finished_job():
+    """Every EXIT trap in the workflow ends its cleanup with `|| true`.
+
+    Snakemake runs shell commands under `set -e`, so a failing command in an
+    EXIT trap becomes the job's exit status even after every output is in
+    place, and Snakemake then deletes those outputs. On NFS, `rm -rf` of a
+    scratch directory can fail briefly after the tool that used it exits
+    (#366). With `|| true`, a finished job still succeeds and a failed job
+    keeps its own exit status.
+    """
+    traps = []
+    for path in sorted([*WORKFLOW_DIR.rglob("*.smk"), *WORKFLOW_DIR.rglob("Snakefile")]):
+        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+            match = re.search(r"\btrap\s+(['\"])(.*)\1\s+EXIT\b", line)
+            if match:
+                traps.append((f"{path.relative_to(WORKFLOW_DIR)}:{lineno}", match.group(2)))
+    assert traps, "found no EXIT traps; has the trap syntax changed?"
+    unguarded = [f"{where}: {cmd}" for where, cmd in traps if not cmd.rstrip().endswith("|| true")]
+    assert not unguarded, "EXIT traps whose failure would fail a finished job:\n" + "\n".join(
+        unguarded
+    )
+
+
+@pytest.mark.full_run
+def test_qc_admixture_survives_failed_cleanup(request):
+    """ADMIXTURE's .Q files survive a failed cleanup of its scratch directory.
+
+    On NFS, the trap's `rm -rf` can fail after the .Q files are in place,
+    and the job used to fail, so Snakemake deleted them (#366). Here an `rm`
+    that fails for that directory stands in for NFS.
+    """
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        shim_dir = Path(tmpdir, "rm-shim")
+        shim_dir.mkdir()
+        shim = shim_dir / "rm"
+        shim.write_text(
+            "#!/bin/sh\n"
+            'for arg in "$@"; do\n'
+            '  case "$arg" in\n'
+            "    */admixture_*)\n"
+            '      echo "rm: cannot remove \'$arg\': Directory not empty" >&2\n'
+            "      exit 1 ;;\n"
+            "  esac\n"
+            "done\n"
+            f'exec {shutil.which("rm")} "$@"\n'
+        )
+        shim.chmod(0o755)
+
+        workdir = Path(tmpdir, "work")
+        smk = SnakemakeRunner(
+            workdir,
+            use_conda=not no_conda,
+            snakefile=WORKFLOW_DIR / "modules" / "qc" / "Snakefile",
+        )
+        result = smk.run(
+            target=["results/qc/plink.2.Q", "results/qc/plink.3.Q"],
+            configfile=WORKFLOW_DIR / "modules" / "qc" / "config" / "config.yaml",
+            config_overrides={
+                "samples": str(TEST_DATA_DIR / "qc" / "samples.csv"),
+                "sample_metadata": str(TEST_DATA_DIR / "qc" / "sample_metadata.csv"),
+                "vcf": str(TEST_DATA_DIR / "qc" / "raw.vcf.gz"),
+                "fai": str(TEST_DATA_DIR / "qc" / "ref.fai"),
+                "qc_report": str(TEST_DATA_DIR / "qc" / "qc_report.tsv"),
+            },
+            extra_env={"PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"},
+        )
+        skip_if_arm64_packages_unavailable(result, "admixture", "plink2", "plink")
+        result.assert_success()
+        result.assert_output_exists("results/qc/plink.2.Q", "results/qc/plink.3.Q")
+        # The shim did fail the cleanup: the scratch directory is still there.
+        assert list((workdir / "results" / "qc").glob("admixture_*")), (
+            "the rm shim never saw ADMIXTURE's scratch directory"
+        )
 
 
 @pytest.mark.full_run

@@ -539,7 +539,11 @@ rule admixture:
         # integer-coded .bim, rather than overwriting plink.bim (an upstream
         # output) and moving files out of the workflow root.
         WORK=$(mktemp -d results/qc/admixture_XXXXXX)
-        trap 'rm -rf "$WORK"' EXIT
+        # A failed cleanup must not fail the job: on NFS, rm -rf can briefly
+        # find the directory not empty after ADMIXTURE exits, and Snakemake
+        # would then delete the finished .Q files (#366). A leftover empty
+        # directory is harmless.
+        trap 'rm -rf "$WORK" || true' EXIT
         ln -s "$(realpath {input.bed})" "$WORK/plink.bed"
         ln -s "$(realpath {input.fam})" "$WORK/plink.fam"
         cp {input.bim_fixed} "$WORK/plink.bim"

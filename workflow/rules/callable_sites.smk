@@ -101,7 +101,7 @@ rule clam_collect:
     shell:
         """
         SAMPLES=$(mktemp "{resources.tmpdir}/clam_samples_XXXXXX.tsv")
-        trap 'rm -f "$SAMPLES"' EXIT
+        trap 'rm -f "$SAMPLES" || true' EXIT
         printf 'sample_name\\tfile_path\\n' > "$SAMPLES"
         printf '%s\\t%s\\n' {params.samples} >> "$SAMPLES"
         clam collect \
@@ -227,7 +227,7 @@ rule genmap_index:
         # directory: results/reference/{{name}}.fa can be a FASTA that the user
         # or another rule owns, and this job must not overwrite or delete it.
         WORK=$(mktemp -d "{resources.tmpdir}/genmap_index_XXXXXX")
-        trap 'rm -rf "$WORK"' EXIT
+        trap 'rm -rf "$WORK" || true' EXIT
         REF_FASTA="$WORK/$(basename "{input.ref}" .gz)"
 
         gunzip -c "{input.ref}" > "$REF_FASTA"

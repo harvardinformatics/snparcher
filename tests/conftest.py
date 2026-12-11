@@ -194,6 +194,7 @@ class SnakemakeRunner:
         samples=None,
         extra_args=None,
         config_overrides=None,
+        extra_env=None,
     ):
         if isinstance(target, str):
             targets = [target]
@@ -243,6 +244,8 @@ class SnakemakeRunner:
 
         env = os.environ.copy()
         env.setdefault("XDG_CACHE_HOME", str(self.workdir / ".cache"))
+        if extra_env:
+            env.update(extra_env)
         # Snakemake requires a `singularity` binary whenever Apptainer is
         # enabled, even for a dry run, and CI runners have none. A dry run only
         # reads its version, so a stub that prints one is enough.
