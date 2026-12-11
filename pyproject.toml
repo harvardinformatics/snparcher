@@ -1,6 +1,6 @@
 [project]
 name = "snparcher"
-version = "2.3.0"
+version = "2.3.1"
 description = "A Snakemake workflow for population genomic variant calling"
 readme = "README.md"
 license = "MIT"

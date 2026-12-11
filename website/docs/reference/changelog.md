@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.3.1
+
+A bugfix release for v2.3.0.
+
+### Fixes
+
+- **The QC module works with plink2 2.0.0b1.**
+  That plink2 release stops `--pca` when a SNP's minor allele frequency is below 0.25/√(number of samples), and QC keeps SNPs down to a minor allele frequency of 0.01, so rule `plink` failed for cohorts under 625 samples.
+  The PCA now leaves out SNPs below that threshold, and the QC plink environment requires plink2 2.0.0b1 or later.
+- **A failed cleanup no longer fails a finished job.**
+  On NFS, removing a job's scratch directory can fail briefly after the job's tools exit. The job then failed and Snakemake deleted its finished outputs: the QC module's ADMIXTURE step lost its `.Q` files this way.
+  Cleanup failures are now ignored, which can leave an empty scratch directory behind.
+
+### Changed outputs
+
+- **QC PCA:** for cohorts under 625 samples, the PCA leaves out SNPs with a minor allele frequency below 0.25/√(number of samples), so it can differ slightly from v2.3.0's. KING relatedness, the distance matrix and ADMIXTURE use the same SNPs as before.
+- **More files are temporary.** fastp's trimmed FASTQs (`results/filtered_fastqs/`), the GenMap index (`results/callable_sites/genmap_index/`) and the GenomicsDB archives (`results/gatk_genomics_db/`) are deleted once the jobs that read them finish. fastp's JSON reports are kept.
+  As a result, changing `callable_sites.mappability.kmer` rebuilds the GenMap index, and re-genotyping reruns GenomicsDBImport first.
+
 ## v2.3.0
 
 ### Upgrading from 2.2
