@@ -2024,6 +2024,10 @@ def test_full_pipeline(request):
         # filtered.vcf.gz holds every raw record with FILTER set, so the raw
         # VCF is a temporary intermediate, not a second copy of the call set.
         assert not (Path(tmpdir) / "results/vcfs/raw.vcf.gz").exists()
+        # fastp's trimmed reads are temporary once mapped; its reports are kept.
+        results = Path(tmpdir) / "results"
+        assert not list((results / "filtered_fastqs").rglob("*.fastq.gz"))
+        assert list((results / "fastp").rglob("*.json"))
 
 
 @pytest.mark.dry_run

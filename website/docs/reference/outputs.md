@@ -42,8 +42,8 @@ The tables below list retained per-sample outputs alongside key temporary files.
 |------|--------|:---------:|-------------|
 | `results/fastqs/{sample}/{library}/{unit}/{accession}_1.fastq.gz` | FASTQ | yes | Downloaded R1 reads (SRA samples only). |
 | `results/fastqs/{sample}/{library}/{unit}/{accession}_2.fastq.gz` | FASTQ | yes | Downloaded R2 reads (SRA samples only). |
-| `results/filtered_fastqs/{sample}/{library}/{unit}_1.fastq.gz` | FASTQ | | Adapter-trimmed R1 reads (fastp output). |
-| `results/filtered_fastqs/{sample}/{library}/{unit}_2.fastq.gz` | FASTQ | | Adapter-trimmed R2 reads (fastp output). |
+| `results/filtered_fastqs/{sample}/{library}/{unit}_1.fastq.gz` | FASTQ | yes | Adapter-trimmed R1 reads (fastp output). |
+| `results/filtered_fastqs/{sample}/{library}/{unit}_2.fastq.gz` | FASTQ | yes | Adapter-trimmed R2 reads (fastp output). |
 | `results/fastp/{sample}/{library}/{unit}.json` | JSON | | Per-unit fastp QC report. |
 | `results/qc_metrics/fastp/{sample}.json` | JSON | | Aggregated fastp metrics for the sample. |
 
