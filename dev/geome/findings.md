@@ -137,6 +137,51 @@ Each entry is paired-end, has all runs on SRA, and has a reference genome at NCB
 
 Proposed first demo: *Foetorepus agassizii*. Genome-skim depth is about 2× per sample.
 
+## Sample sheet generator
+
+`workflow/lib/geome.py`, run as `pixi run geome-sheet`. The tests are in `tests/test_geome.py`, using a cut-down real response in `tests/data/geome/`.
+
+```
+pixi run geome-sheet --project 446 --list-taxa
+pixi run geome-sheet --project 446 --taxon "Foetorepus agassizii" --outdir DIR
+pixi run geome-sheet --from-snapshot DIR/geome_records.json.gz --outdir DIR2
+```
+
+It writes four files:
+
+- **`samples.csv`:** one `srr` row per run.
+  - `sample_id`: the file-safe Sample BCID.
+  - `library_id`: the file-safe fastqMetadata BCID.
+  - `mark_duplicates`: `false` for Reduced Representation libraries, otherwise blank, so the config default applies.
+- **`sample_metadata.csv`:** lat/long from the Event, plus `geome_bcid`, `geome_project`, `geome_expedition`, `geome_material_sample_id` and `taxon`.
+- **`geome_manifest.json`:**
+  - the query, when it ran and whether it was logged in;
+  - counts;
+  - every sample with its full chain of BCIDs and BioSample;
+  - repeated specimens;
+  - excluded records with reasons;
+  - warnings.
+- **`geome_records.json.gz`:** the raw API response. `--from-snapshot` rebuilds the same sheet from it.
+
+Besides collisions, it stops in three other cases:
+- an ID longer than 80 characters, which snpArcher would reject;
+- one SRA run listed by more than one FASTQ record;
+- existing output files, unless `--force` is given.
+
+Results on 2026-12-11, not logged in:
+
+| Run | Samples | Runs | Excluded records | Notes |
+|---|---|---|---|---|
+| 446, *Foetorepus agassizii* | 8 | 8 | 0 | |
+| 446, all taxa | 1495 | 1497 | 39 (no SRA run) | Two specimens have two tissues each, so two rows each. The 4 repeated specimens are included once, from the copy with reads. 144 samples have no coordinates. |
+| 1, all taxa | 149 | 149 | 651: 639 single-end, 222 no SRA run, some both | All 149 are *Coryphaenoides rupestris*. |
+| 1, *Coryphaenoides rupestris* | 149 | 149 | 0 | 89 RAD samples get `mark_duplicates=false`; 60 WGS samples are left blank. |
+| 293 | 0 | 0 | 159 (all single-end) | Writes nothing and exits with an error. |
+
+**Checks against the workflow:**
+- *Foetorepus* sheet: a snpArcher dry run with the default workflow profile, reference GCA_040954885.2, and QC and postprocess on plans 122 jobs, with no errors.
+- All of 446 and *Coryphaenoides*: the sample sheets and metadata load and validate when planning the `setup` target.
+
 ## Open questions for GEOME (John)
 
 1. Can a FASTQ record or Tissue in one expedition link to a Sample in another expedition of the same project? If not, how should a lab record a re-sequenced tissue?
