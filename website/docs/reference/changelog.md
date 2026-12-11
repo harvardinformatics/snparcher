@@ -19,6 +19,15 @@ A bugfix release for v2.3.0.
 - **More files are temporary.** fastp's trimmed FASTQs (`results/filtered_fastqs/`), the GenMap index (`results/callable_sites/genmap_index/`) and the GenomicsDB archives (`results/gatk_genomics_db/`) are deleted once the jobs that read them finish. fastp's JSON reports are kept.
   As a result, changing `callable_sites.mappability.kmer` rebuilds the GenMap index, and re-genotyping reruns GenomicsDBImport first.
 
+### Using v2.3.1 in an existing project
+
+v2.3.1 changes the code of several rules without changing what they produce, including steps of every variant caller, the SRA download, GenMap and clam.
+Snakemake's default rerun triggers rerun a job whose code changed, and everything downstream of it: in a GATK project started with v2.3.0, that means genotyping every interval again and rebuilding the callable sites.
+To keep the existing results, run with `--rerun-triggers mtime`.
+
+- **QC:** if the QC module failed in rule `plink`, rerunning finishes it. To recompute a finished QC run's PCA with the new threshold, delete `results/qc/` first.
+- **Newly temporary files:** Snakemake deletes a temporary file only when a job that reads it runs, so these stay in an existing project until then. To delete them now, run your usual command with `--delete-temp-output` added.
+
 ## v2.3.0
 
 ### Upgrading from 2.2
