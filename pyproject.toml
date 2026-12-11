@@ -43,6 +43,8 @@ dev = { features = ["dev"], solve-group = "default" }
 
 [tool.pixi.tasks]
 lint-snakemake = "snakemake --lint"
+# Build a sample sheet from a GEOME project; see workflow/lib/geome.py
+geome-sheet = "python workflow/lib/geome.py"
 
 [tool.pixi.feature.dev.tasks]
 # Linting
