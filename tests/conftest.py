@@ -196,10 +196,7 @@ class SnakemakeRunner:
         config_overrides=None,
         extra_env=None,
     ):
-        if isinstance(target, str):
-            targets = [target]
-        else:
-            targets = list(target)
+        targets = [target] if isinstance(target, str) else list(target)
 
         if configfile is None:
             configfile = FIXTURES_DIR / "config" / "config.yaml"

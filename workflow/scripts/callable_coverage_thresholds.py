@@ -67,7 +67,7 @@ def interval_mask(starts: np.ndarray, ends: np.ndarray, lo: int, hi: int) -> np.
     mask = np.zeros(hi - lo, dtype=bool)
     first = np.searchsorted(ends, lo, side="right")
     last = np.searchsorted(starts, hi, side="left")
-    for start, end in zip(starts[first:last], ends[first:last]):
+    for start, end in zip(starts[first:last], ends[first:last], strict=True):
         mask[max(start, lo) - lo : min(end, hi) - lo] = True
     return mask
 

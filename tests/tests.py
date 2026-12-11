@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -363,9 +364,7 @@ def assert_shards_disjoint(shard_paths):
     )
     overlaps = [
         f"{contig} overlaps between {shard} and {next_shard}"
-        for (contig, _, end, shard), (next_contig, next_start, _, next_shard) in zip(
-            spans, spans[1:]
-        )
+        for (contig, _, end, shard), (next_contig, next_start, _, next_shard) in pairwise(spans)
         if contig == next_contig and next_start <= end
     ]
     assert not overlaps, "\n".join(overlaps)

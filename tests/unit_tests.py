@@ -8,8 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import yaml
-
-from conftest import SnakemakeRunner, FIXTURES_DIR
+from conftest import FIXTURES_DIR, SnakemakeRunner
 
 SAMPLES = FIXTURES_DIR / "config" / "samples.csv"
 
@@ -344,7 +343,7 @@ def test_bam_stats_unpaired_bam_reports_na(request):
         assert stats["total_reads"] == 3
         assert stats["percent_properly_paired"] is None
         header, row = (Path(tmpdir) / "results/qc_metrics/qc_report.tsv").read_text().splitlines()
-        report = dict(zip(header.split("\t"), row.split("\t")))
+        report = dict(zip(header.split("\t"), row.split("\t"), strict=True))
         assert report["percent_properly_paired"] == "NA"
         assert report["percent_mapped"] == "66.67"
 
