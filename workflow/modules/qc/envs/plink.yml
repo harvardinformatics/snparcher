@@ -2,7 +2,6 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  # plink2 2.0.0b1 stops --pca when a variant's MAF is below 0.25/sqrt(samples).
-  # QC keeps SNPs down to MAF 0.01, so that fails for any cohort under 625.
-  - plink2 <2.0.0b1
+  # rule plink passes --grm-maf, which plink2 added in 2.0.0b1.
+  - plink2 >=2.0.0b1
   - plink

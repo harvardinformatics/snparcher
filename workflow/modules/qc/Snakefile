@@ -492,8 +492,13 @@ rule plink:
             exit 1
         fi
         PCS=$(( N - 1 < 10 ? N - 1 : 10 ))
+        # plink2 refuses a PCA that includes variants with MAF below
+        # 0.25 / sqrt(samples), and QC keeps SNPs down to MAF 0.01, so with
+        # under 625 samples leave rarer ones out of the PCA (only; KING
+        # still sees them). Rounded up: plink2 rejects a lower floor.
+        GRM_MAF=$(awk -v n="$N" 'BEGIN {{ printf "%.6f", int(0.25 / sqrt(n) * 1e6 + 1) / 1e6 }}')
         plink2 --bfile {params.prefix} --out {params.prefix} \
-            --pca $PCS --make-king square \
+            --pca $PCS --grm-maf $GRM_MAF --make-king square \
             --allow-extra-chr --autosome-num 95 --bad-freqs &>> {log}
         plink --vcf {input.vcf} --out {params.prefix} \
             --vcf-half-call missing \
