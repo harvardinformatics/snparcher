@@ -97,7 +97,32 @@ snpArcher's `sample_id` must match `^[A-Za-z0-9._-]+$` and is used in file paths
 - the GenomicsDB sample-name map (`write_joint_gvcf_mapfile`);
 - the QC and postprocess modules, which select samples from the VCF by `sample_id` (`bcftools view -S`) and join metadata on it.
 
-See the open decision below.
+See the decision below.
+
+**Choosing a replacement for `:`.** snpArcher allows only letters, digits, `.`, `_` and `-` in `sample_id`. Across the 2,493 Sample IDs in the three projects:
+
+- `_` appears in 798 IDs;
+- `.` in 3;
+- `-` in none;
+- `:` in 1,523;
+- no other non-alphanumeric character appears.
+
+So replacing `:` with `-` can be undone exactly for every ID seen so far: add `ark:/21547/` back and turn each `-` into `:`. For example, `Dzw2USNM-FISH-411102` ↔ `ark:/21547/Dzw2USNM:FISH:411102`. Replacing with `_` cannot be undone, because `CI_2095835a` would come back as `CI:2095835a`. GEOME does allow hyphens and other characters in IDs, so the reverse mapping is not guaranteed for other projects.
+
+Keeping `:` in file names is not an option either. rsync, scp and tar treat `name:rest` as a remote host, and Windows does not allow colons in file names.
+
+**Recording the full BCID in the VCF header.** A `##SAMPLE` line per sample, tested with bcftools 1.25 and GATK 4.6.2:
+
+```
+##SAMPLE=<ID=Dzw2USNM-FISH-411102,BCID="ark:/21547/Dzw2USNM:FISH:411102",GEOME_project="446">
+```
+
+- **`bcftools view`:** keeps the lines.
+- **`bcftools view -s`:** when subsetting samples, also keeps the lines for samples that were dropped. They are stale but harmless.
+- **`bcftools merge`:** combines the lines from all inputs. If two inputs describe the same sample ID differently, it silently keeps the first.
+- **`GATK SelectVariants`:** keeps the lines but strips the quotes. That is still valid, because the values contain no commas.
+- **`GATK ValidateVariants`:** accepts the file.
+- **PLINK and similar formats:** drop the header entirely. The manifest and `sample_metadata.csv` must carry the BCID as well.
 
 ## Candidate demo cohorts
 
@@ -121,8 +146,10 @@ Proposed first demo: *Foetorepus agassizii*. Genome-skim depth is about 2× per 
 5. How should a script log in to read a private project: token type, lifetime, scope?
 6. Any rate limits or paging guidance? `limit=10000` returned each project in one call.
 7. For the local-file extension (Facundo's issue): paths differ between clusters. Could GEOME store a named storage location plus a relative path, so each site maps the location to its own directory?
+8. Could GEOME provide a file-safe identifier for each Sample, using only letters, digits, `.`, `_` and `-`, the way an NCBI BioSample accession works? Alternatively, could it restrict local IDs to those characters? Then one string could be the file name, the VCF sample name and the resolvable identifier, with no conversion. Today's BCIDs contain `/` and `:`, and the `:` comes from local IDs such as museum catalog numbers.
 
 ## Decisions
 
 - **Made:** development and testing proceed without resolving the duplicate-specimen issue (finding 2). The resolver reports repeated IDs and, for now, uses the record that supplies reads.
-- **Open: VCF sample names** (finding 6). Under discussion.
+- **Made: VCF sample names** (finding 6). snpArcher uses one identifier everywhere: `sample_id`, file names and the VCF sample column. As with BioSample accessions today, there is no separate label column and no renaming step. That identifier is a file-safe form of the Sample BCID: `ark:/21547/` is dropped and unsafe characters are replaced. Each sample's full BCID is recorded in a `##SAMPLE` header line, in the manifest and in `sample_metadata.csv`.
+- **Open:** which character replaces `:`. `-` can be undone exactly on all data seen so far; `_` cannot. See finding 6.
