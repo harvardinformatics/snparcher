@@ -60,7 +60,7 @@ rule deepvariant_call:
         # a private directory under the working directory, which Apptainer
         # binds (a custom tmpdir may not be), and remove it when the job ends.
         WORK=$(mktemp -d "results/deepvariant/{wildcards.sample}.XXXXXX")
-        trap 'rm -rf "$WORK"' EXIT
+        trap 'rm -rf "$WORK" || true' EXIT
         # --sample_name overrides the BAM's read-group SM, which GLnexus
         # would otherwise use for the sample's column.
         /opt/deepvariant/bin/run_deepvariant \

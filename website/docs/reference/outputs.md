@@ -42,8 +42,8 @@ The tables below list retained per-sample outputs alongside key temporary files.
 |------|--------|:---------:|-------------|
 | `results/fastqs/{sample}/{library}/{unit}/{accession}_1.fastq.gz` | FASTQ | yes | Downloaded R1 reads (SRA samples only). |
 | `results/fastqs/{sample}/{library}/{unit}/{accession}_2.fastq.gz` | FASTQ | yes | Downloaded R2 reads (SRA samples only). |
-| `results/filtered_fastqs/{sample}/{library}/{unit}_1.fastq.gz` | FASTQ | | Adapter-trimmed R1 reads (fastp output). |
-| `results/filtered_fastqs/{sample}/{library}/{unit}_2.fastq.gz` | FASTQ | | Adapter-trimmed R2 reads (fastp output). |
+| `results/filtered_fastqs/{sample}/{library}/{unit}_1.fastq.gz` | FASTQ | yes | Adapter-trimmed R1 reads (fastp output). |
+| `results/filtered_fastqs/{sample}/{library}/{unit}_2.fastq.gz` | FASTQ | yes | Adapter-trimmed R2 reads (fastp output). |
 | `results/fastp/{sample}/{library}/{unit}.json` | JSON | | Per-unit fastp QC report. |
 | `results/qc_metrics/fastp/{sample}.json` | JSON | | Aggregated fastp metrics for the sample. |
 
@@ -112,7 +112,7 @@ Produced when `callable_sites.coverage.enabled` and/or `callable_sites.mappabili
 | `results/callable_sites/coverage_thresholds.tsv` | TSV | coverage enabled | The coverage thresholds that were applied: median summed depth, the summed-depth cutoff, the number of samples that need data, and the values passed to `clam loci`. |
 | `results/callable_sites/callable_loci.zarr` | Zarr | coverage enabled | clam callable counts, with all samples as one population: per site, the number of samples with data, zero where the site fails the coverage rules. Use it with `clam stat` when your samples are a single population. |
 | `results/callable_sites/coverage.bed` | BED | coverage enabled | Coverage-based callable sites BED. |
-| `results/callable_sites/genmap_index/` | Directory | mappability enabled | GenMap index of the reference genome. |
+| `results/callable_sites/genmap_index/` | Directory | mappability enabled | GenMap index of the reference genome. Temporary. |
 | `results/callable_sites/mappability.bedgraph` | BedGraph | mappability enabled | Raw mappability scores from GenMap. |
 | `results/callable_sites/mappability.bed` | BED | mappability enabled | Mappability-filtered callable sites BED. |
 | `results/callable_sites/callable_sites.bed` | BED | `generate_bed_file: true` | Final callable sites BED: intersection of coverage and mappability beds. |

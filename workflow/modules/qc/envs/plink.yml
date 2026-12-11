@@ -2,5 +2,6 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  - plink2
+  # rule plink passes --grm-maf, which plink2 added in 2.0.0b1.
+  - plink2 >=2.0.0b1
   - plink

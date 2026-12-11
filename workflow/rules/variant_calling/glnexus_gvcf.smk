@@ -26,7 +26,7 @@ rule glnexus_joint:
         """
         glnexus_db="{params.db}"
         rm -rf "$glnexus_db"
-        trap 'rm -rf "$glnexus_db"' EXIT
+        trap 'rm -rf "$glnexus_db" || true' EXIT
 
         glnexus_mem_gbytes=$(( {resources.mem_mb_reduced} / 1024 ))
         if [ "$glnexus_mem_gbytes" -lt 1 ]; then
