@@ -124,6 +124,33 @@ Keeping `:` in file names is not an option either. rsync, scp and tar treat `nam
 - **`GATK ValidateVariants`:** accepts the file.
 - **PLINK and similar formats:** drop the header entirely. The manifest and `sample_metadata.csv` must carry the BCID as well.
 
+### 7. What GEOME records about FASTQ files
+
+**Fields.** GEOME's config defines `filenames` as "List of filenames to be uploaded to NCBI Genbank SRA". It holds bare file names only. There is no directory, size, checksum or read-direction field. GEOME's photo records, by contrast, do store file locations (`originalUrl`, `img128`, `img512`, `img1024`).
+
+**Naming conventions differ by project:**
+
+| Project | Extensions | R1/R2 naming | Names tied to the record ID |
+|---|---|---|---|
+| 446 | `.fastq.gz`, `.fq.gz` | `X.1.1.fastq.gz`/`X.1.2.fastq.gz`, or `X-1.fq.gz`/`X-2.fq.gz` | all 3072 |
+| 1 | `.fq`, `.fastq` (uncompressed) | `_R1`/`_R2`, `.1`/`.2`, `.R1`/`.R2` | 833 of 961 |
+| 293 | `.fq.gz` | single-end | none: names are demultiplexing barcodes, e.g. `10_I6_GTAT.fq.gz` |
+
+**Names are not unique to a run.**
+- In 446, both records of `USNM:FISH:411102` list `USNM:Biorepository:AF4CF01-1.fq.gz` and `-2.fq.gz`: the MiSeq pilot run (SRR14433900) and the NovaSeq run that is not on SRA.
+- In project 1, the 52 triplicated *Acanthurus* records share their file names.
+
+So a file name alone cannot locate a file or say which run it belongs to.
+
+**Listing the files of one sample:**
+- **One search call** returns the sample's FASTQ records with their filenames, including all tissues: `GET /records/fastqMetadata/json?q=_projects_:446 and materialSampleID = "USNM:FISH:415621"`.
+  - The search also works as `Sample.materialSampleID = "…"`.
+  - It returns every expedition's copy of the specimen. To pin one Sample BCID, add `and _expeditions_:[CODE]`.
+  - Searching by BCID is not supported: it fails with "Unknown Column".
+- **The record resolver** goes one level down per call: `GET /records/<BCID>?includeChildren=true&includeParent=true`. A Sample lists its Tissues, and a Tissue lists its FASTQ records.
+
+**Checking against SRA.** I could not confirm that the names match what was submitted to SRA. NCBI's SRA data locator returned "no healthy upstream" (HTTP 503) on 2026-12-11. ENA does not hold the submitted file names for runs submitted to NCBI.
+
 ## Candidate demo cohorts
 
 Each entry is paired-end, has all runs on SRA, and has a reference genome at NCBI. Sizes are from ENA.
@@ -190,7 +217,9 @@ Results on 2026-12-11, not logged in:
 4. Is there a supported way to record that two records are the same organism? `fromSample` is empty in all three projects; `fromTissue` is set on 13 tissues in 446.
 5. How should a script log in to read a private project: token type, lifetime, scope?
 6. Any rate limits or paging guidance? `limit=10000` returned each project in one call.
-7. For the local-file extension (Facundo's issue): paths differ between clusters. Could GEOME store a named storage location plus a relative path, so each site maps the location to its own directory?
+7. For the local-file extension (Facundo's issue): paths differ between clusters. Could GEOME store a named storage location plus a relative path, so each site maps the location to its own directory? File names alone are ambiguous (finding 7). Could each file also carry:
+   - a checksum (MD5), so snpArcher can confirm it has the right file;
+   - its read direction (R1/R2), rather than leaving it to be guessed from the name?
 8. Could GEOME provide a file-safe identifier for each Sample, using only letters, digits, `.`, `_` and `-`, the way an NCBI BioSample accession works? Alternatively, could it restrict local IDs to those characters? Then one string could be the file name, the VCF sample name and the resolvable identifier, with no conversion. Today's BCIDs contain `/` and `:`, and the `:` comes from local IDs such as museum catalog numbers.
 
 ## Decisions
