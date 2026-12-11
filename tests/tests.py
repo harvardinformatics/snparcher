@@ -1762,6 +1762,8 @@ def test_gatk_without_intervals_full_run(request, long_contig):
             "results/vcfs/filtered.vcf.gz", f"results/vcfs/filtered.vcf.gz{index}"
         )
         assert list(iter_vcf_records(Path(tmpdir) / "results/vcfs/filtered.vcf.gz"))
+        # The GenomicsDB archive is temporary once genotyped.
+        assert not (Path(tmpdir) / "results/gatk_genomics_db.tar").exists()
 
 
 @pytest.mark.dry_run
@@ -2028,6 +2030,11 @@ def test_full_pipeline(request):
         results = Path(tmpdir) / "results"
         assert not list((results / "filtered_fastqs").rglob("*.fastq.gz"))
         assert list((results / "fastp").rglob("*.json"))
+        # So are the GenomicsDB archives once genotyped, and the GenMap index
+        # once mappability is computed.
+        assert not list((results / "gatk_genomics_db").rglob("*.tar"))
+        assert not (results / "callable_sites/genmap_index").exists()
+        assert (results / "callable_sites/mappability.bedgraph").exists()
 
 
 @pytest.mark.dry_run

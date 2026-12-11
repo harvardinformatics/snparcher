@@ -207,7 +207,8 @@ rule genmap_index:
     input:
         ref=REF_FILES["ref"],
     output:
-        idx=directory("results/callable_sites/genmap_index"),
+        # Several GB for a large genome, and only genmap_mappability reads it.
+        idx=temp(directory("results/callable_sites/genmap_index")),
     params:
         sampling_threshold_bytes=GENMAP_SAMPLING_THRESHOLD_BYTES,
         skew_threshold_bytes=GENMAP_SKEW_THRESHOLD_BYTES,
