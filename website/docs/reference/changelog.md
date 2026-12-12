@@ -1,5 +1,33 @@
 # Changelog
 
+## v2.3.1
+
+A bugfix release for v2.3.0.
+
+### Fixes
+
+- **The QC module works with plink2 2.0.0b1.**
+  That plink2 release stops `--pca` when a SNP's minor allele frequency is below 0.25/√(number of samples), and QC keeps SNPs down to a minor allele frequency of 0.01, so rule `plink` failed for cohorts under 625 samples.
+  The PCA now leaves out SNPs below that threshold, and the QC plink environment requires plink2 2.0.0b1 or later.
+- **A failed cleanup no longer fails a finished job.**
+  On NFS, removing a job's scratch directory can fail briefly after the job's tools exit. The job then failed and Snakemake deleted its finished outputs: the QC module's ADMIXTURE step lost its `.Q` files this way.
+  Cleanup failures are now ignored, which can leave an empty scratch directory behind.
+
+### Changed outputs
+
+- **QC PCA:** for cohorts under 625 samples, the PCA leaves out SNPs with a minor allele frequency below 0.25/√(number of samples), so it can differ slightly from v2.3.0's. KING relatedness, the distance matrix and ADMIXTURE use the same SNPs as before.
+- **More files are temporary.** fastp's trimmed FASTQs (`results/filtered_fastqs/`), the GenMap index (`results/callable_sites/genmap_index/`) and the GenomicsDB archives (`results/gatk_genomics_db/`) are deleted once the jobs that read them finish. fastp's JSON reports are kept.
+  As a result, changing `callable_sites.mappability.kmer` rebuilds the GenMap index, and re-genotyping reruns GenomicsDBImport first.
+
+### Using v2.3.1 in an existing project
+
+v2.3.1 changes the code of several rules without changing what they produce, including steps of every variant caller, the SRA download, GenMap and clam.
+Snakemake's default rerun triggers rerun a job whose code changed, and everything downstream of it: in a GATK project started with v2.3.0, that means genotyping every interval again and rebuilding the callable sites.
+To keep the existing results, run with `--rerun-triggers mtime`.
+
+- **QC:** if the QC module failed in rule `plink`, rerunning finishes it. To recompute a finished QC run's PCA with the new threshold, delete `results/qc/` first.
+- **Newly temporary files:** Snakemake deletes a temporary file only when a job that reads it runs, so these stay in an existing project until then. To delete them now, run your usual command with `--delete-temp-output` added.
+
 ## v2.3.0
 
 ### Upgrading from 2.2

@@ -93,12 +93,12 @@ else:  # accession
         shell:
             """
             TMPDIR=$(mktemp -d)
+            trap 'rm -rf "$TMPDIR" || true' EXIT
             datasets download genome accession "{params.source}" \
                 --include genome \
                 --filename "$TMPDIR/dataset.zip" &> {log}
             unzip -o "$TMPDIR/dataset.zip" -d "$TMPDIR" >> {log} 2>&1
             cat "$TMPDIR"/ncbi_dataset/data/{params.source}/*.fna | bgzip -c > {output.ref} 2>> {log}
-            rm -rf "$TMPDIR"
             """
 
 

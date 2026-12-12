@@ -178,7 +178,8 @@ rule gatk_genomics_db_import:
         unpack(get_gvcfs_for_db),
     output:
         db=temp(directory("results/gatk_genomics_db/L{interval}")),
-        tar="results/gatk_genomics_db/L{interval}.tar",
+        # Only genotyping reads it, and the gVCFs it is built from are kept.
+        tar=temp("results/gatk_genomics_db/L{interval}.tar"),
     params:
         interval_tools=INTERVAL_LIST_TOOLS,
         merge_contig_threshold=GENOMICSDB_MERGE_CONTIG_THRESHOLD,
@@ -230,7 +231,7 @@ rule gatk_genotype_gvcfs:
     shell:
         """
         EXTRACT_DIR=$(mktemp -d {resources.tmpdir}/gatk_genotype_gvcfs.{wildcards.interval}.XXXXXX)
-        trap 'rm -rf "$EXTRACT_DIR"' EXIT
+        trap 'rm -rf "$EXTRACT_DIR" || true' EXIT
         tar -xf {input.db} -C "$EXTRACT_DIR"
         gatk GenotypeGVCFs \
             --java-options '-Xmx{resources.mem_mb_reduced}m' \

@@ -69,7 +69,7 @@ rule download_sra:
         OUT={params.outdir}/{wildcards.accession}_extract
         rm -rf "$OUT"
         mkdir -p "$OUT"
-        trap 'rm -rf "$WORK" "$OUT"' EXIT
+        trap 'rm -rf "$WORK" "$OUT" || true' EXIT
 
         SEQ=0
         ALIGNED=0
@@ -358,8 +358,12 @@ rule fastp:
     input:
         unpack(fastp_input),
     output:
-        r1="results/filtered_fastqs/{sample}/{library}/{input_unit}_1.fastq.gz",
-        r2="results/filtered_fastqs/{sample}/{library}/{input_unit}_2.fastq.gz",
+        # The trimmed reads are a full copy of the input; only mapping reads them.
+        r1=temp("results/filtered_fastqs/{sample}/{library}/{input_unit}_1.fastq.gz"),
+        r2=temp("results/filtered_fastqs/{sample}/{library}/{input_unit}_2.fastq.gz"),
+        # Kept: small, and with the HTML report discarded it is the only
+        # record of read QC. collect_fastp_stats rereads it on any rerun,
+        # which would otherwise mean rerunning fastp (and redownloading SRA).
         json="results/fastp/{sample}/{library}/{input_unit}.json",
     threads: 4
     conda:

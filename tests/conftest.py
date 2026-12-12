@@ -35,6 +35,41 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(skip)
 
 
+def _fixture_state():
+    """Size and mtime of every file under FIXTURES_DIR, keyed by relative path."""
+    state = {}
+    for dirpath, dirnames, filenames in os.walk(FIXTURES_DIR):
+        # `pixi run setup-test-envs` uses this directory as Snakemake's
+        # workdir, so it holds Snakemake's own state; that is not a fixture.
+        dirnames[:] = [d for d in dirnames if not d.startswith(".snakemake")]
+        for name in filenames:
+            path = Path(dirpath, name)
+            info = path.lstat()
+            state[str(path.relative_to(FIXTURES_DIR))] = (info.st_size, info.st_mtime_ns)
+    return state
+
+
+@pytest.fixture(autouse=True)
+def fixtures_unchanged():
+    """Fail any test that modifies, adds or deletes a file under FIXTURES_DIR.
+
+    Tests run the workflow on fixtures placed in a temporary workdir; whatever
+    it rebuilds must land there. Under pytest-xdist a change is reported by
+    every test that was running when it happened, so rerun those alone to
+    find the one responsible.
+    """
+    before = _fixture_state()
+    yield
+    after = _fixture_state()
+    changed = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+    if changed:
+        pytest.fail(
+            "Test changed files under tests/data/fixtures (undo with "
+            "`git restore tests/data/fixtures`, and delete any it added):\n  "
+            + "\n  ".join(changed)
+        )
+
+
 class SnakemakeRunner:
     def __init__(
         self,
@@ -55,6 +90,8 @@ class SnakemakeRunner:
             self.conda_prefix = Path(conda_prefix).resolve()
         else:
             self.conda_prefix = CONDA_PREFIX
+        # The one mtime every fixture placed in the workdir gets; see _stamp.
+        self.fixture_mtime_ns = max(mtime for _size, mtime in _fixture_state().values())
 
         # Symlink test data so sample sheets with relative paths resolve
         test_data_link = self.workdir / "tests" / "data"
@@ -70,6 +107,12 @@ class SnakemakeRunner:
             "data"                  -> workdir/data
             "results/reference"     -> workdir/results/reference
             "results/bams/markdup"  -> workdir/results/bams/markdup
+
+        A directory is recreated as real directories holding one symlink per
+        file, never as a symlink to the fixture directory. Snakemake deletes
+        an output before rebuilding it: through a directory symlink that
+        deletes the tracked fixture and writes the new output in its place,
+        while deleting a file symlink removes only the link.
         """
         for rel_path in paths:
             src = FIXTURES_DIR / rel_path
@@ -77,18 +120,55 @@ class SnakemakeRunner:
                 raise FileNotFoundError(f"Fixture not found: {src}")
 
             dest = self.workdir / rel_path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-
-            if dest.exists() or dest.is_symlink():
+            if src.is_dir():
+                self._mirror_dir(src, dest)
                 continue
 
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists() or dest.is_symlink():
+                continue
             dest.symlink_to(src.resolve())
+            self._stamp(dest)
+
+    def _mirror_dir(self, src, dest):
+        """Recreate directory src at dest with a symlink for each file."""
+        placed = []
+        for dirpath, _dirnames, filenames in os.walk(src):
+            dest_dir = dest / Path(dirpath).relative_to(src)
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            placed.append(dest_dir)
+            for name in filenames:
+                link = dest_dir / name
+                if link.exists() or link.is_symlink():
+                    continue
+                link.symlink_to(Path(dirpath, name).resolve())
+                placed.append(link)
+        # Only once every entry exists: adding one moves its directory's mtime.
+        for path in placed:
+            self._stamp(path)
+
+    def _stamp(self, path):
+        """Give a fixture placed in the workdir the newest fixture's mtime.
+
+        Snakemake rebuilds an output when an input is newer than it, and
+        fixtures keep the mtimes their checkout gave them. Git writes files in
+        path order, not the order the workflow made them, so on a fresh clone
+        my_organism.dict predates my_organism.fa.gz and looks stale, and so
+        does everything downstream of it. Snakemake reads a symlinked output's
+        own mtime but a symlinked input's target's, so stamping every link,
+        mirrored directory and copy with the newest fixture's mtime leaves
+        none of them newer than another. Files a test writes are newer than
+        every fixture, so they still rebuild what they should.
+        """
+        if os.utime in os.supports_follow_symlinks:
+            mtime = self.fixture_mtime_ns
+            os.utime(path, ns=(mtime, mtime), follow_symlinks=False)
 
     def copy_fixtures(self, *paths):
         """Copy fixture paths into the workdir.
 
-        Use this for inputs the workflow deletes as temp() files: deleting
-        through a symlink would remove the tracked fixture itself.
+        For a test that needs real files rather than links; like links, the
+        copies get the newest fixture's mtime.
         """
         for rel_path in paths:
             src = FIXTURES_DIR / rel_path
@@ -99,8 +179,13 @@ class SnakemakeRunner:
             dest.parent.mkdir(parents=True, exist_ok=True)
             if src.is_dir():
                 shutil.copytree(src, dest, dirs_exist_ok=True)
+                for dirpath, dirnames, filenames in os.walk(dest):
+                    for name in [*dirnames, *filenames]:
+                        self._stamp(Path(dirpath, name))
+                self._stamp(dest)
             else:
                 shutil.copy2(src, dest)
+                self._stamp(dest)
 
     def run(
         self,
@@ -109,11 +194,9 @@ class SnakemakeRunner:
         samples=None,
         extra_args=None,
         config_overrides=None,
+        extra_env=None,
     ):
-        if isinstance(target, str):
-            targets = [target]
-        else:
-            targets = list(target)
+        targets = [target] if isinstance(target, str) else list(target)
 
         if configfile is None:
             configfile = FIXTURES_DIR / "config" / "config.yaml"
@@ -158,6 +241,8 @@ class SnakemakeRunner:
 
         env = os.environ.copy()
         env.setdefault("XDG_CACHE_HOME", str(self.workdir / ".cache"))
+        if extra_env:
+            env.update(extra_env)
         # Snakemake requires a `singularity` binary whenever Apptainer is
         # enabled, even for a dry run, and CI runners have none. A dry run only
         # reads its version, so a stub that prints one is enough.
