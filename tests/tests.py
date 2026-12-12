@@ -2672,6 +2672,237 @@ def test_long_contig_mode_rejects_unsupported_callers(request, tool):
 
 
 @pytest.mark.dry_run
+@pytest.mark.parametrize("length, suffix", [(100001, ".tbi"), (2**29, ".csi")])
+def test_long_contig_auto_picks_tbi_or_csi_index_names(request, length, suffix):
+    no_conda = request.config.getoption("--no-conda")
+    other = (
+        ".csi" if suffix == ".tbi" else ".tbi"
+    )  # swaps between tbi and csi depending on what we excpect
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        smk.link_fixtures("data", "results/intervals", "results/bams/markdup")
+        smk.copy_fixtures("results/reference")
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.write_text(f"chr2l\t{length}\t7\t60\t61\n")  # creates the fake .fai file with length.
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "gatk",
+            mode="auto",
+        )
+        result = smk.dry_run(
+            target=f"results/vcfs/raw.vcf.gz{suffix}",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        result.assert_success()
+        output = result.stdout + result.stderr
+        assert f".g.vcf.gz{suffix}" in output
+        assert f".g.vcf.gz{other}" not in output
+
+
+@pytest.mark.dry_run
+@pytest.mark.parametrize(
+    "link",  # each different type of link, this needs to grow if support for more links is added
+    [
+        "https://example.org/g.fa.gz",
+        "http://example.org/g.fa.gz",
+        "ftp://example.org/g.fa.gz",
+    ],
+)
+def test_long_contig_auto_url_source_checks_only_results_fai(request, link):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+        smk.link_fixtures("data")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{link}"', text, count=1)
+        cfg.write_text(text)
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        result.assert_success()
+        output = result.stdout + result.stderr
+        assert "no reference .fai was available" in output
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+        smk.link_fixtures("data")
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.parent.mkdir(parents=True)
+        fai.write_text(f"chr2l\t{2**29}\t7\t60\t61\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{link}"', text, count=1)
+        cfg.write_text(text)
+
+        trap = Path(tmpdir, f"{link}.fai")
+        trap.parent.mkdir(parents=True)
+        trap.write_text(f"ctg0\t{2**29}\t0\t80\t81\n")
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        assert not result.succeeded
+        output = result.stdout + result.stderr
+        assert "long_contig_mode is not implemented for the parabricks" in output
+        assert "no reference .fai was available" not in output
+
+
+@pytest.mark.dry_run
+def test_long_contig_auto_reads_results_reference_fai(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        ref = Path(tmpdir) / "g.fa.gz"
+        ref.write_text(">ctg0\nA\n")  # fake data, this file is never opened
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.parent.mkdir(parents=True)
+        fai.write_text(f"chr2l\t{2**29}\t7\t60\t61\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{ref}"', text, count=1)
+        cfg.write_text(text)
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        assert not result.succeeded
+        output = result.stdout + result.stderr
+        assert "long_contig_mode is not implemented for the parabricks" in output
+        assert "no reference .fai was available" not in output
+
+
+@pytest.mark.dry_run
+def test_long_contig_auto_prefers_results_fai_over_source_fai(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        ref = Path(tmpdir) / "g.fa.gz"
+        ref.write_text(">ctg0\nA\n")  # fake data, this file is never opened
+
+        fai = Path(tmpdir) / "results" / "reference" / "my_organism.fa.gz.fai"
+        fai.parent.mkdir(parents=True)
+        fai.write_text(f"chr2l\t{2**29}\t7\t60\t61\n")
+
+        Path(tmpdir, "g.fa.gz.fai").write_text("ctg0\t1000\t0\t80\t81\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{ref}"', text, count=1)
+        cfg.write_text(text)
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        assert not result.succeeded
+        output = result.stdout + result.stderr
+        assert "long_contig_mode is not implemented for the parabricks" in output
+        assert "no reference .fai was available" not in output
+
+
+@pytest.mark.dry_run
+def test_long_contig_auto_reads_fai_without_gz_suffix(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+
+        ref = Path(tmpdir) / "g.fa.gz"
+        ref.write_text(">ctg0\nA\n")
+        Path(tmpdir, "g.fa.fai").write_text(f"ctg0\t{2**29}\t0\t80\t81\n")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        text = cfg.read_text()
+        text = re.sub(r'  source: "[^"]+".*', f'  source: "{ref}"', text, count=1)
+        cfg.write_text(text)
+
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        assert not result.succeeded
+        output = result.stdout + result.stderr
+        assert "long_contig_mode is not implemented for the parabricks" in output
+        assert "no reference .fai was available" not in output
+
+
+@pytest.mark.dry_run
+def test_long_contig_auto_warns_without_fai(request):
+    no_conda = request.config.getoption("--no-conda")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        smk = SnakemakeRunner(Path(tmpdir), use_conda=not no_conda)
+        smk.link_fixtures("data")
+
+        cfg = write_long_contig_config(
+            FIXTURES_DIR / "config" / "config.yaml",
+            tmpdir,
+            "parabricks",
+            mode="auto",
+        )
+        result = smk.dry_run(
+            target="setup",
+            configfile=cfg,
+            samples=FIXTURES_DIR / "config" / "samples.csv",
+        )
+
+        result.assert_success()
+        output = result.stdout + result.stderr
+        assert "no reference .fai was available" in output
+
+
+@pytest.mark.dry_run
 def test_long_contig_auto_detects_existing_fai(request):
     no_conda = request.config.getoption("--no-conda")
     with tempfile.TemporaryDirectory() as tmpdir:
